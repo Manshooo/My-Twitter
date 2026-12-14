@@ -9,6 +9,7 @@ from django.utils import timezone
 from accounts.models import Profile
 from notifications.models import Notification
 from notifications.services import notify, retract
+from notifications.tasks import notify_poll_ended
 
 from .media import process_post_image
 from .models import (
@@ -111,15 +112,17 @@ def clean_poll(options, duration, text, has_images):
 	return options, hours
 
 
+@transaction.atomic
 def vote(post, profile, option_id):
 	"""Голос в опросе поста. Один на человека, только пока опрос идёт, автор не голосует.
 	ValidationError с понятным сообщением, если нельзя."""
-	poll = getattr(post, 'poll', None)
+	# Закрытие опроса должно увидеть все принятые голоса, в том числе последний на границе срока.
+	poll = Poll.objects.select_for_update().filter(post=post).first()
 	if poll is None:
 		raise ValidationError('В посте нет опроса.')
 	if post.author_id == profile.user_id:
 		raise ValidationError('В своём опросе голосовать нельзя.')
-	if not poll.is_open:
+	if poll.closed_at or not poll.is_open:
 		raise ValidationError('Опрос уже закончился.')
 	option = poll.options.filter(pk=option_id).first() if str(option_id).isdigit() else None
 	if option is None:
@@ -150,6 +153,11 @@ def publish_post(author, text='', uploads=(), alts=(), reply_to=None, quote_of=N
 			if poll is not None:
 				options, hours = poll
 				created = Poll.objects.create(post=post, ends_at=timezone.now() + timedelta(hours=hours))
+				# Если запись в очередь не удалась после коммита, опрос подберёт сверка.
+				transaction.on_commit(
+					lambda: notify_poll_ended.using(run_after=created.ends_at).enqueue(created.pk),
+					robust=True,
+				)
 				PollOption.objects.bulk_create(
 					[PollOption(poll=created, text=option, position=index) for index, option in enumerate(options)]
 				)

@@ -47,29 +47,25 @@ def visible_for(user):
 	)
 
 
-def notify_ended_polls():
-	"""«Опрос завершён» автору и проголосовавшим. Без cron: вызывается при подсчёте непрочитанного,
-	то есть при первом же открытии страницы кем-нибудь после окончания опроса."""
+@transaction.atomic
+def close_poll(poll_id):
+	"""Только один процесс закроет опрос. При ошибке откатятся и закрытие, и уведомления."""
 	now = timezone.now()
-	for poll_id in Poll.objects.filter(closed_at__isnull=True, ends_at__lte=now).values_list('pk', flat=True)[:20]:
-		with transaction.atomic():
-			# Параллельный запрос мог закрыть этот опрос раньше — тогда рассылает он.
-			if not Poll.objects.filter(pk=poll_id, closed_at__isnull=True).update(closed_at=now):
-				continue
-			post = Post.objects.select_related('author').get(poll__pk=poll_id)
-			if post.deleted_at is not None:
-				continue
-			voters = PollVote.objects.filter(poll_id=poll_id).values_list('profile_id', flat=True)
-			recipients = {post.author.pk, *voters}
-			Notification.objects.bulk_create(
-				[Notification(recipient_id=pk, actor=post.author, verb=Verb.POLL_ENDED, post=post) for pk in recipients],
-				ignore_conflicts=True,
-			)
-			push(Profile.objects.filter(pk__in=recipients).values_list('user_id', flat=True), 'notifications')
+	if not Poll.objects.filter(pk=poll_id, closed_at__isnull=True, ends_at__lte=now).update(closed_at=now):
+		return
+	post = Post.objects.select_related('author').select_for_update(of=('self',)).get(poll__pk=poll_id)
+	if post.deleted_at is not None:
+		return
+	voters = PollVote.objects.filter(poll_id=poll_id).values_list('profile_id', flat=True)
+	recipients = {post.author.pk, *voters}
+	Notification.objects.bulk_create(
+		[Notification(recipient_id=pk, actor=post.author, verb=Verb.POLL_ENDED, post=post) for pk in recipients],
+		ignore_conflicts=True,
+	)
+	push(Profile.objects.filter(pk__in=recipients).values_list('user_id', flat=True), 'notifications')
 
 
 def unread_count(user):
-	notify_ended_polls()
 	return visible_for(user).filter(read_at__isnull=True).count()
 
 

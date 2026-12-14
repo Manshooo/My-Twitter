@@ -2,6 +2,10 @@
 # Linux: glibc 2.28+ (Debian 10+, Ubuntu 20.04+) — тогда Pillow и psycopg ставятся готовыми сборками.
 # Установка: python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 Django==6.1.4
+# Отложенные задания Django Tasks в PostgreSQL и команда db_worker.
+django-tasks-db==0.13.0
+django-stubs-ext==6.1.3
+typing-extensions==4.16.0
 djangorestframework==3.18.3
 django-cors-headers==4.9.0
 Pillow==13.0.0

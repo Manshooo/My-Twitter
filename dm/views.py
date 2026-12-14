@@ -1,4 +1,3 @@
-from datetime import datetime
 from urllib.parse import urlencode
 
 from django.contrib import messages as flash
@@ -7,7 +6,6 @@ from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import Profile
@@ -26,14 +24,6 @@ def _int(value):
 		return None
 
 
-def _before(raw):
-	try:
-		value = datetime.fromisoformat(raw)
-	except (TypeError, ValueError):
-		return None
-	return value if timezone.is_aware(value) else None
-
-
 def _member(request, pk):
 	member = services.get_member(request.user.profile, pk)
 	if member is None:
@@ -42,8 +32,8 @@ def _member(request, pk):
 
 
 def _inbox_context(request):
-	members, next_before = services.inbox(request.user.profile, _before(request.GET.get('before')))
-	next_url = f"{reverse('dm-inbox')}?{urlencode({'before': next_before.isoformat()})}" if next_before else None
+	members, next_before = services.inbox(request.user.profile, request.GET.get('before'))
+	next_url = f"{reverse('dm-inbox')}?{urlencode({'before': next_before})}" if next_before else None
 	return {'members': members, 'next_url': next_url}
 
 
@@ -87,7 +77,7 @@ def conversation_page(request, pk):
 	before = _int(request.GET.get('before'))
 	if before is not None:
 		messages, has_more = services.page(member, before)
-		return render(request, 'dm/_older.html', {'member': member, 'chat_messages': messages, 'has_more': has_more})
+		return render(request, 'dm/_chat.html#history', {'member': member, 'chat_messages': messages, 'has_more': has_more})
 	return _render_inbox(request, _chat_context(request, member, member.peer))
 
 

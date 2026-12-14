@@ -21,7 +21,7 @@ on_error() {
 	fi
 	echo "   Если сломали миграции — база до выкладки: $DUMP"
 	echo "   (pg_restore --clean --if-exists -h localhost -U azzb -d azzb $DUMP, сайт на это время остановить)"
-	echo "   Журнал: journalctl -t azzb-web -t azzb-ws -t azzb-redis -n 100 --no-pager"
+	echo "   Журнал: journalctl -t azzb-web -t azzb-worker -t azzb-poll-reconcile -t azzb-ws -t azzb-redis -n 100 --no-pager"
 }
 DUMP="(не сделана)"
 trap on_error ERR
@@ -41,7 +41,7 @@ echo "== 3/5 Миграции"
 compose run --rm --no-deps web python manage.py migrate --noinput
 
 echo "== 4/5 Перезапуск"
-# web, а с COMPOSE_PROFILES=realtime в .env — ещё ws и redis (F1). Redis перезапускается, только если сменился образ.
+# web, worker, poll-reconcile, а с COMPOSE_PROFILES=realtime в .env — ещё ws и redis (F1). Redis перезапускается, только если сменился образ.
 compose up -d --remove-orphans --wait --wait-timeout 90
 
 echo "== 5/5 Проверка"

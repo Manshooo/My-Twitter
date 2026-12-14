@@ -37,6 +37,22 @@ services:
       <<: *healthcheck
       test: ["CMD", "python", "-c", "import sys, urllib.request as u; sys.exit(u.urlopen(u.Request('http://127.0.0.1:8001/healthz', headers={'Host': 'azzb.ru'}), timeout=3).status != 200)"]
 
+  worker:
+    <<: *app
+    command: ["python", "manage.py", "db_worker", "--interval", "2"]
+    logging:
+      driver: journald
+      options:
+        tag: azzb-worker
+
+  poll-reconcile:
+    <<: *app
+    command: ["python", "manage.py", "reconcile_polls", "--watch"]
+    logging:
+      driver: journald
+      options:
+        tag: azzb-poll-reconcile
+
   ws:
     <<: *app
     profiles: [realtime]

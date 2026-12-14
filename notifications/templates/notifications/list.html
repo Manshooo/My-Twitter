@@ -14,28 +14,40 @@
 	{# Пришло новое, пока страница открыта (сигнал из сокета, F3), — показываем по нажатию, а не сдвигаем список. #}
 	<a class="btn btn-sm new-pill" href="{% url 'notifications' %}" data-new-notifications hidden>Новые уведомления</a>
 	<div class="feed">
-		{% if tab == 'requests' %}
-			{% url 'notifications' as notifications_url %}
-			{% for item in request_list %}
-				<div class="notif">{% include "accounts/includes/request_row.html" with next=notifications_url|add:"?tab=requests" %}</div>
-			{% empty %}
-				<c-empty icon="lock">
-					<h2>Новых заявок нет</h2>
-					<p>{% if user.profile.is_private %}Здесь появятся люди, которые хотят подписаться на вас.{% else %}Аккаунт открыт: подписаться может любой, заявки не нужны.{% endif %}</p>
-				</c-empty>
-			{% endfor %}
-		{% elif groups %}
-			{% include "notifications/_page.html" %}
-		{% else %}
-			<c-empty icon="bell">
-				{% if tab == 'mentions' %}
-					<h2>Упоминаний пока нет</h2>
-					<p>Здесь появятся ответы, цитаты и посты, где вас отметили.</p>
-				{% else %}
-					<h2>Пока ничего</h2>
-					<p>Здесь появятся лайки, ответы и новые подписчики.</p>
-				{% endif %}
-			</c-empty>
-		{% endif %}
+		{% partial page %}
 	</div>
 {% endblock content %}
+
+{% partialdef page %}
+{% if tab == 'requests' %}
+	{% url 'notifications' as notifications_url %}
+	{% for item in request_list %}
+		<div class="notif">{% include "accounts/includes/request_row.html" with next=notifications_url|add:"?tab=requests" %}</div>
+	{% empty %}
+		<c-empty icon="lock">
+			<h2>Новых заявок нет</h2>
+			<p>{% if user.profile.is_private %}Здесь появятся люди, которые хотят подписаться на вас.{% else %}Аккаунт открыт: подписаться может любой, заявки не нужны.{% endif %}</p>
+		</c-empty>
+	{% endfor %}
+{% elif groups %}
+	{% for group in groups %}{% include "notifications/_group.html" %}{% endfor %}
+	{% if next_url %}
+		<div class="load-more">
+			<a class="btn btn-outline load-more-btn" href="{{ next_url }}"
+				hx-get="{{ next_url }}" hx-trigger="click, revealed" hx-target="closest .load-more" hx-swap="outerHTML"
+				hx-indicator="closest .load-more" hx-disabled-elt="this"
+				data-error="Не удалось загрузить уведомления">Показать ещё</a>
+		</div>
+	{% endif %}
+{% elif not before %}
+	<c-empty icon="bell">
+		{% if tab == 'mentions' %}
+			<h2>Упоминаний пока нет</h2>
+			<p>Здесь появятся ответы, цитаты и посты, где вас отметили.</p>
+		{% else %}
+			<h2>Пока ничего</h2>
+			<p>Здесь появятся лайки, ответы и новые подписчики.</p>
+		{% endif %}
+	</c-empty>
+{% endif %}
+{% endpartialdef %}

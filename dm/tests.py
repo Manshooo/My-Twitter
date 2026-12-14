@@ -1,6 +1,12 @@
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
+from django.db.models import FETCH_RAISE
+from django.template.loader import render_to_string
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts import relations
 from accounts.account import erase_account
@@ -9,7 +15,7 @@ from azzb.consumers import UserConsumer
 from azzb.testing import ACTIVE, ConsumerTestCase, WebsocketClient
 
 from . import services
-from .models import Member, Message
+from .models import Conversation, Member, Message
 
 User = get_user_model()
 HTMX = {'HTTP_HX_REQUEST': 'true'}
@@ -87,6 +93,19 @@ class ViewTests(TestCase):
 	def setUp(self):
 		self.client.force_login(self.ann)
 
+	def test_load_older_messages(self):
+		member, first = services.send_message(self.ann.profile, self.bob.profile, 'Первая реплика')
+		for i in range(services.PAGE_SIZE):
+			services.send_message(self.ann.profile, self.bob.profile, f'Реплика {i}', member=member)
+		url = reverse('dm-conversation', args=[member.conversation_id])
+		page = self.client.get(url)
+		self.assertContains(page, 'Показать ранние')
+		self.assertNotContains(page, first.text)
+		older = self.client.get(url, {'before': page.context['chat_messages'][0].pk}, **HTMX)
+		self.assertContains(older, first.text)
+		for text in ('Показать ранние', 'Реплика 0', 'dm-head', '<html'):
+			self.assertNotContains(older, text)
+
 	def test_start_send_and_read(self):
 		url = reverse('dm-start', args=['bob'])
 		self.assertContains(self.client.get(url), 'Здесь появится ваша переписка')
@@ -131,3 +150,53 @@ class TypingTests(ConsumerTestCase):
 		self.assertTrue(await bob.receive_nothing())
 		await cat.disconnect()
 		await bob.disconnect()
+
+
+class InboxTests(TestCase):
+	@classmethod
+	def setUpTestData(cls):
+		cls.me = users('reader')[0].profile
+		cls.ids = []
+		for i in range(services.INBOX_SIZE + 1):
+			peer = users(f'peer{i}')[0]
+			member, _ = services.send_message(cls.me, peer.profile, f'Сообщение {i}')
+			cls.ids.append(member.pk)
+		cls.moment = timezone.now()
+		Conversation.objects.update(last_message_at=cls.moment)
+
+	def test_order_is_deterministic(self):
+		self.assertTrue(services.inbox_queryset(self.me).totally_ordered)
+
+	def test_ties_across_pages(self):
+		first, cursor = services.inbox(self.me)
+		second, end = services.inbox(self.me, cursor)
+		self.assertIsNotNone(cursor)
+		self.assertIsNone(end)
+		self.assertEqual([item.pk for item in first + second], self.ids[::-1])
+
+	def test_htmx_uses_both_parts_of_link(self):
+		self.client.force_login(self.me.user)
+		page = self.client.get(reverse('dm-inbox'))
+		url = page.context['next_url']
+		self.assertContains(page, f'hx-get="{url}"')
+		second = self.client.get(url, **HTMX)
+		self.assertContains(second, 'Сообщение 0')
+		self.assertContains(second, 'dm-item-preview', count=1)
+		self.assertNotContains(second, 'Показать ещё')
+
+	def test_legacy_link_and_invalid_cursor(self):
+		older = self.moment - timedelta(seconds=1)
+		Conversation.objects.filter(members__pk=self.ids[0]).update(last_message_at=older)
+		page, end = services.inbox(self.me, self.moment.isoformat())
+		self.assertEqual([item.pk for item in page], self.ids[:1])
+		self.assertIsNone(end)
+		for invalid in ('oops', '2026-01-01', f'{older.isoformat()}|bad', f'{older.isoformat()}|{2**64}'):
+			self.assertEqual(services.inbox(self.me, invalid, size=1)[0][0].pk, self.ids[-1])
+
+	def test_preview_queries(self):
+		for size in (1, 5, services.INBOX_SIZE):
+			query = services.inbox_queryset(self.me).fetch_mode(FETCH_RAISE)
+			with self.subTest(size=size), patch.object(services, 'inbox_queryset', return_value=query), self.assertNumQueries(3):
+				members, _ = services.inbox(self.me, size=size)
+				html = render_to_string('dm/_list_items.html', {'members': members})
+				self.assertEqual(html.count('dm-item-preview'), size)
