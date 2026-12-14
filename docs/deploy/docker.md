@@ -241,8 +241,8 @@ chmod +x deploy.sh backup.sh manage.sh
 проверяет `/healthz`. Сайт в это время работает на uWSGI, а контейнер слушает только `127.0.0.1:8001`.
 
 ```bash
-docker compose -f docker-compose.prod.yml ps        # web — healthy
-journalctl -t azzb-web -n 20 --no-pager
+docker compose -f docker-compose.prod.yml ps        # web — healthy, worker и poll-reconcile — running
+journalctl -t azzb-web -t azzb-worker -t azzb-poll-reconcile -n 20 --no-pager
 ./manage.sh sendtestemail ваш@адрес                 # почта из контейнера
 ```
 
@@ -285,6 +285,27 @@ rclone copy /var/www/azzb/media media:azzb-media --header-upload "Cache-Control:
 
 Включите автовыкладку (шаг 1.3).
 
+### Завершение опросов
+
+После `migrate` Docker Compose запускает два процесса из того же образа, что и сайт.
+Они нужны и при выключенном профиле `realtime`. Для локального запуска используйте
+два терминала с одним и тем же PostgreSQL.
+
+```bash
+python manage.py db_worker --interval 2
+python manage.py reconcile_polls --watch
+```
+
+После коммита публикации Django Tasks сохраняет ID опроса и время запуска `ends_at`
+в PostgreSQL через `django-tasks-db`. Воркер забирает готовые задания. Раз в минуту
+`reconcile_polls` напрямую закрывает просроченные опросы без `closed_at`, включая старые,
+пропущенные при записи в очередь и прерванные во время выполнения. Закрытие и создание
+уведомлений проходят в одной транзакции. Только один процесс может закрыть опрос.
+Посещаемость сайта на отправку не влияет. Для разовой сверки запустите
+`/srv/azzb/manage.sh reconcile_polls`. После сбоя проверьте оба журнала и наличие
+уведомлений у автора и проголосовавших. Задание, прерванное в статусе RUNNING,
+может остаться в истории, даже если сверка уже завершила опрос.
+
 ## 8. uWSGI — выключить, cron — заменить
 
 ```bash
@@ -298,6 +319,7 @@ sudo systemctl disable --now azzb
 AZZB_MEDIA=media:azzb-media
 AZZB_BACKUP=backups:azzb-backups
 30 3 * * * /srv/azzb/backup.sh >> /srv/azzb/backups/backup.log 2>&1
+45 4 * * * /srv/azzb/manage.sh prune_db_task_results --min-age-days 14
 15 4 * * * /srv/azzb/manage.sh purge_expired >> /srv/azzb/backups/purge.log 2>&1
 ```
 
@@ -346,9 +368,9 @@ pg_restore --list azzb.dump | head
 (`scp azzb.dump azzb_user@azzb.ru:/srv/azzb/`): ключа для расшифровки на сервере нет. Сайт на это время остановлен:
 
 ```bash
-cd /srv/azzb && docker compose -f docker-compose.prod.yml stop web
+cd /srv/azzb && docker compose -f docker-compose.prod.yml stop web worker poll-reconcile
 pg_restore --clean --if-exists -h localhost -U azzb -d azzb azzb.dump
-docker compose -f docker-compose.prod.yml start web
+docker compose -f docker-compose.prod.yml start web worker poll-reconcile
 ```
 
 **Картинки:**

@@ -1,4 +1,6 @@
 """Правила и действия личных сообщений (F2). Вьюхи и сокет ходят только сюда."""
+from datetime import datetime
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q, Subquery
@@ -131,11 +133,24 @@ def _after_clear():
 	return Q(cleared_at__isnull=True) | Q(conversation__last_message_at__gt=F('cleared_at'))
 
 
-def inbox(profile, before=None, size=INBOX_SIZE):
-	"""Диалоги, новые сверху, с последним сообщением и пометкой «есть непрочитанные».
-	Возвращает (диалоги, before для следующей страницы)."""
+def decode_before(raw):
+	"""Старые ссылки содержат только время, новые — время и id стороны диалога."""
+	if not raw:
+		return None
+	try:
+		stamp, sep, key = raw.partition('|')
+		moment = datetime.fromisoformat(stamp)
+		pk = int(key) if sep else None
+	except ValueError:
+		return None
+	if timezone.is_naive(moment) or (pk is not None and not 0 < pk < 2**63):
+		return None
+	return moment, pk
+
+
+def inbox_queryset(profile):
 	last = Message.objects.filter(conversation=OuterRef('conversation')).order_by('-id')
-	members = (
+	return (
 		Member.objects.filter(profile=profile, conversation__last_message_at__isnull=False)
 		.filter(_after_clear())
 		.select_related('conversation', 'peer__user')
@@ -145,11 +160,24 @@ def inbox(profile, before=None, size=INBOX_SIZE):
 		)
 		.order_by('-conversation__last_message_at', '-pk')
 	)
-	if before is not None:
-		members = members.filter(conversation__last_message_at__lt=before)
+
+
+def inbox(profile, before=None, size=INBOX_SIZE):
+	"""Диалоги с последним сообщением и курсор в порядке (last_message_at, pk)."""
+	members = inbox_queryset(profile)
+	cursor = decode_before(before)
+	if cursor:
+		moment, pk = cursor
+		older = Q(conversation__last_message_at__lt=moment)
+		if pk is not None:
+			older |= Q(conversation__last_message_at=moment, pk__lt=pk)
+		members = members.filter(older)
 	members = list(members[:size + 1])
-	next_before = members[size - 1].conversation.last_message_at if len(members) > size else None
-	members = members[:size]
+	next_before = None
+	if len(members) > size:
+		members.pop()
+		last = members[-1]
+		next_before = f'{last.conversation.last_message_at.isoformat()}|{last.pk}'
 	previews = Message.objects.prefetch_related('images').in_bulk([member.last_id for member in members])
 	for member in members:
 		member.last_message = previews.get(member.last_id)

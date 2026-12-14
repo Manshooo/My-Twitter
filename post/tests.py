@@ -11,6 +11,7 @@ from azzb.testing import ACTIVE, use_temporary_media
 
 from .media import process_post_image
 from .models import Image, Post
+from .pagination import PAGE_SIZE
 
 User = get_user_model()
 def make_upload(name='photo.jpg', size=(64, 48), fmt='JPEG', color=(200, 40, 40), **save_kwargs):
@@ -80,6 +81,17 @@ class RepliesTests(TestCase):
 	def reply(self, user, parent, text):
 		self.client.force_login(user)
 		return self.client.post('/api/new-post/', {'text': text, 'reply_to': str(parent.pk)})
+
+	def test_load_more_replies(self):
+		for i in range(PAGE_SIZE + 1):
+			Post.objects.create(author=self.bob.profile, text=f'Ответ-{i:02}', reply_to=self.root, is_reply=True)
+		page = self.client.get(f'/p/{self.root.pk}/')
+		self.assertContains(page, 'Ответ-00')
+		self.assertNotContains(page, f'Ответ-{PAGE_SIZE:02}')
+		fragment = self.client.get(page.context['next_url'], HTTP_HX_REQUEST='true')
+		self.assertContains(fragment, f'Ответ-{PAGE_SIZE:02}')
+		for text in ('Ответ-00', self.root.text, 'data-replies=', '<html'):
+			self.assertNotContains(fragment, text)
 
 	def test_reply_is_created_and_hidden_from_feeds(self):
 		response = self.reply(self.bob, self.root, 'Ответ Боба')

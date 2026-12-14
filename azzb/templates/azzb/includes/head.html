@@ -17,5 +17,5 @@
 		{# Без eval (его запрещает CSP) и без запуска <script> из подгруженного HTML (azzb/csp.py). #}
 		<meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false}'>
 		{# nonce — пропуск скрипта через CSP; без него браузер скрипт не выполнит. #}
-		<script src="{% static 'vendor/htmx-2.0.4.min.js' %}" nonce="{{ request.csp_nonce }}" defer></script>
-		<script src="{% static 'js/azzb.js' %}" nonce="{{ request.csp_nonce }}" defer></script>
+		<script src="{% static 'vendor/htmx-2.0.4.min.js' %}" {% csp_nonce_attr %} defer></script>
+		<script src="{% static 'js/azzb.js' %}" {% csp_nonce_attr %} defer></script>

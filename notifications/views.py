@@ -21,9 +21,10 @@ def notifications_page(request):
 	tab = request.GET.get('tab') if request.GET.get('tab') in ('mentions', 'requests') else 'all'
 	me = request.user.profile
 	requests = FollowRequest.objects.filter(target=me, requester__in=Profile.objects.public())
-	if tab == 'requests' and not is_htmx(request):
+	template = 'notifications/list.html#page' if is_htmx(request) else 'notifications/list.html'
+	if tab == 'requests':
 		# Заявки — прямо во вкладке, с ответом на месте (страница в настройках тоже осталась).
-		return render(request, 'notifications/list.html', {
+		return render(request, template, {
 			'tab': tab, 'requests': requests.count(), 'show_requests': True,
 			'request_list': requests.select_related('requester__user').order_by('-created_at'),
 		})
@@ -33,14 +34,16 @@ def notifications_page(request):
 	mark_all_read(request.user)
 	add_section_titles(groups, before)
 	params = {'before': next_before.isoformat()} if next_before else None
-	if params and tab == 'mentions':
+	if params:
 		params['tab'] = tab
-	context = {'groups': groups, 'next_url': f"{request.path}?{urlencode(params)}" if params else None}
-	if is_htmx(request):
-		return render(request, 'notifications/_page.html', context)
-	pending = requests.count()
-	context.update({'tab': tab, 'requests': pending, 'show_requests': me.is_private or pending})
-	return render(request, 'notifications/list.html', context)
+	context = {
+		'tab': tab, 'before': before, 'groups': groups,
+		'next_url': f"{request.path}?{urlencode(params)}" if params else None,
+	}
+	if not is_htmx(request):
+		pending = requests.count()
+		context.update({'requests': pending, 'show_requests': me.is_private or pending})
+	return render(request, template, context)
 
 
 def add_section_titles(groups, before):

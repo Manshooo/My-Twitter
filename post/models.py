@@ -451,7 +451,7 @@ class Poll(models.Model):
 	автору, проголосовавшим и всем после окончания. Создаётся только через post.services.publish_post."""
 	post = models.OneToOneField(Post, on_delete=models.CASCADE, related_name='poll', verbose_name='Пост')
 	ends_at = models.DateTimeField('Заканчивается')
-	# Когда разосланы уведомления «Опрос завершён» (notifications.services.notify_ended_polls).
+	# Когда разосланы уведомления «Опрос завершён» (notifications.services.close_poll).
 	closed_at = models.DateTimeField('Итоги разосланы', null=True, blank=True)
 
 	class Meta:

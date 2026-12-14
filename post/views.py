@@ -248,7 +248,7 @@ def thread_ancestors(post, user):
 
 # Сколько сообщений разговора показывать за раз; дальше — «Показать продолжение».
 CONVERSATION_PAGE = 20
-REPLIES_TEMPLATE = "post/_replies.html"
+REPLIES_TEMPLATE = "post/detail.html#replies"
 
 
 def next_in_conversation(post_pk, author_id, partner_id):
@@ -335,7 +335,7 @@ def post_detail(request, pk):
 	next_url = page_url(request, cursor=cursor) if cursor else None
 	attach_branches(replies, request.user, open_single=not cursor_in)
 	if is_load_more(request):
-		return render(request, REPLIES_TEMPLATE, {"posts": replies, "next_url": next_url})
+		return render(request, REPLIES_TEMPLATE, {"replies": replies, "next_url": next_url})
 	if post.available:
 		tracking.record(request, InteractionEvent.Kind.OPEN, post=post, surface=tracking.surface_from_referer(request))
 	ancestors, gap = thread_ancestors(post, request.user)

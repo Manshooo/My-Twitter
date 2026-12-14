@@ -5,6 +5,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from .csp import policy
+
 load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -41,6 +43,7 @@ INSTALLED_APPS = [
 	'django.contrib.postgres',
 	# Компоненты шаблонов <c-…>: azzb/templates/cotton/.
 	'django_cotton',
+	'django_tasks_db',
 
 	'api',
 	'azzb',
@@ -61,9 +64,20 @@ INSTALLED_APPS = [
 	'corsheaders',
 ]
 
+# 'self' не во всех браузерах разрешает WebSocket. На стенде задаём точные адреса с портом.
+CSP_WS_SOURCES = env(
+	'CSP_WS_SOURCES',
+	'ws://localhost:8000 ws://127.0.0.1:8000' if DEBUG else 'wss://azzb.ru wss://www.azzb.ru',
+).split()
+CSP_ENFORCE = not DEBUG and env_bool('DJANGO_CSP_ENFORCE')
+SECURE_CSP = policy(CSP_WS_SOURCES) if CSP_ENFORCE else {}
+SECURE_CSP_REPORT_ONLY = {} if CSP_ENFORCE else policy(CSP_WS_SOURCES)
+
 MIDDLEWARE = [
 	'django.middleware.security.SecurityMiddleware',
-	'azzb.csp.ContentSecurityPolicyMiddleware',
+	'django.middleware.csp.ContentSecurityPolicyMiddleware',
+	'azzb.csp.admin_policy',
+	*(['azzb.csp.legacy_enforcement'] if not CSP_ENFORCE else []),
 	# Статику отдаёт само приложение (A10): она лежит в образе вместе с кодом и не расходится с ним при выкладке.
 	'whitenoise.middleware.WhiteNoiseMiddleware',
 	'django.contrib.sessions.middleware.SessionMiddleware',
@@ -115,6 +129,8 @@ ALLOWED_HOSTS = [
 	'www.azzb.ru'
 ]
 
+TASKS = {'default': {'BACKEND': 'django_tasks_db.DatabaseBackend'}}
+
 ROOT_URLCONF = 'azzb.urls'
 
 TEMPLATES = [
@@ -128,6 +144,7 @@ TEMPLATES = [
 			'context_processors': [
 				'django.template.context_processors.debug',
 				'django.template.context_processors.request',
+				'django.template.context_processors.csp',
 				'django.contrib.auth.context_processors.auth',
 				'django.contrib.messages.context_processors.messages',
 				'azzb.context_processors.ui',
