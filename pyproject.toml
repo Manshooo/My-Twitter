@@ -1,7 +1,7 @@
 # Настройки инструментов разработки. Сами зависимости — в requirements.txt и requirements-dev.txt.
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py313"
 line-length = 120
 extend-exclude = ["static", "media", "docs/brand"]
 
@@ -30,7 +30,7 @@ known-first-party = ["accounts", "api", "azzb", "moderation", "post"]
 # Zed (basedpyright), VS Code (Pylance) и CLI читают эту секцию. Типы Django — из django-stubs.
 venvPath = "."
 venv = ".venv"
-pythonVersion = "3.11"
+pythonVersion = "3.13"
 typeCheckingMode = "standard"
 exclude = ["**/migrations", ".venv", "static", "media", "**/__pycache__"]
 reportMissingModuleSource = false

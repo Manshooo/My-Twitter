@@ -163,6 +163,10 @@ journalctl -u azzb --since today | grep -i -E "smtp|mail"
 ```
 
 Таймаут соединения — 10 секунд (`EMAIL_TIMEOUT`), чтобы зависший SMTP не держал воркер.
+Начиная с Django 6.1 приложение читает переменные `EMAIL_*` из `.env` и собирает из них
+настройки SMTP в `MAILERS['default']`. Для Postfix используются `localhost:25`, а при
+`DJANGO_DEBUG=true` почта по умолчанию выводится в консоль. `EMAIL_BACKEND` позволяет
+явно выбрать почтовый бэкенд в обоих режимах.
 
 ## 7. Отчёты DMARC и переход на `quarantine`
 

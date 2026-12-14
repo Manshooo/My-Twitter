@@ -343,18 +343,26 @@ LEGAL_OPERATOR = env('LEGAL_OPERATOR', '[ФИО или наименование 
 # Почта (E0). На проде письма уходят через Postfix на этом же сервере (localhost:25, без пароля),
 # он подписывает их DKIM-ключом azzb.ru — см. docs/deploy/mail.md. Всё переопределяется из .env,
 # например, чтобы временно слать через внешний SMTP. При разработке письма печатаются в консоль.
-EMAIL_BACKEND = env(
+_SMTP_EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+_email_backend = env(
 	'EMAIL_BACKEND',
-	'django.core.mail.backends.console.EmailBackend' if DEBUG else 'django.core.mail.backends.smtp.EmailBackend',
+	'django.core.mail.backends.console.EmailBackend' if DEBUG else _SMTP_EMAIL_BACKEND,
 )
-EMAIL_HOST = env('EMAIL_HOST', 'localhost')
-EMAIL_PORT = int(env('EMAIL_PORT', '25'))
-EMAIL_HOST_USER = env('EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', '')
-EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS')
-EMAIL_USE_SSL = env_bool('EMAIL_USE_SSL')
-# Без таймаута зависший SMTP держал бы воркер, пока пользователь ждёт ответа на «Сбросить пароль».
-EMAIL_TIMEOUT = int(env('EMAIL_TIMEOUT', '10'))
+MAILERS = {
+	'default': {
+		'BACKEND': _email_backend,
+		'OPTIONS': {
+			'host': env('EMAIL_HOST', 'localhost'),
+			'port': int(env('EMAIL_PORT', '25')),
+			'username': env('EMAIL_HOST_USER'),
+			'password': env('EMAIL_HOST_PASSWORD'),
+			'use_tls': env_bool('EMAIL_USE_TLS'),
+			'use_ssl': env_bool('EMAIL_USE_SSL'),
+			# Без таймаута зависший SMTP держал бы воркер, пока пользователь ждёт сброса пароля.
+			'timeout': int(env('EMAIL_TIMEOUT', '10')),
+		} if _email_backend == _SMTP_EMAIL_BACKEND else {},
+	},
+}
 DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', 'AzzB <noreply@azzb.ru>')
 SERVER_EMAIL = env('SERVER_EMAIL', DEFAULT_FROM_EMAIL)
 
