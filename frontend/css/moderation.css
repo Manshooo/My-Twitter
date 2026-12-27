@@ -6,8 +6,7 @@
 .mod-count { font-weight: 800; font-size: 14px; color: var(--danger); white-space: nowrap; }
 .mod-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
 .mod-reasons li { padding: 4px 10px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 13px; }
-.mod-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
-.mod-thumbs img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; }
+.report-quote .media { max-width: 360px; }
 .mod-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .mod-actions form { margin: 0; }
 .mod-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

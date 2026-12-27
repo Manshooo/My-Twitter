@@ -248,6 +248,10 @@ journalctl -t azzb-web -t azzb-worker -t azzb-poll-reconcile -n 20 --no-pager
 
 ## 7. Переключение nginx
 
+Для девяти вложений по 10 МБ укажите `client_max_body_size 95m;` в блоке сайта.
+При обновлении действующего сервера перенесите это изменение из репозитория и перезагрузите
+nginx после `sudo nginx -t`. Скрипт `deploy.sh` конфигурацию nginx на хосте не обновляет.
+
 ```bash
 sudo cp /etc/nginx/sites-available/azzb ~/azzb.nginx.uwsgi
 ```

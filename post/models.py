@@ -90,7 +90,7 @@ class PostQuerySet(models.QuerySet['Post']):
 		return self.filter(is_reply=False)
 
 	def _cards(self, user):
-		"""Всё, что нужно карточке: автор, картинки, число лайков, «мой ли лайк», «мой ли репост»
+		"""Всё, что нужно карточке: автор, вложения, число лайков, «мой ли лайк», «мой ли репост»
 		и цитируемый пост — запросами на страницу, а не на каждый пост. Счётчики ответов
 		и репостов хранятся в самом посте.
 
@@ -251,7 +251,7 @@ class Post(models.Model):
 	updated = models.DateTimeField("Дата обновления", auto_now=True)
 	created_at = models.DateTimeField("Дата публикации", auto_now_add=True)
 	likes = models.ManyToManyField(Profile, verbose_name="Классы", blank=True, related_name='profile_liked', through='Like')
-	# Ответ — это обычный пост с родителем: лайки, картинки, а позже жалобы, поиск и уведомления
+	# Ответ — это обычный пост с родителем: лайки, вложения, а позже жалобы, поиск и уведомления
 	# работают для ответов без отдельного кода. Посты удаляются мягко (deleted_at), так что ветка
 	# не рвётся. Если строку всё же сотрут из базы (админка), ответ останется с reply_to = NULL,
 	# а is_reply не даст ему всплыть в лентах как новому посту.
@@ -512,15 +512,22 @@ def post_image_path(instance, filename):
 	return f"posts/{timezone.now():%Y/%m}/{filename}"
 
 
-MAX_IMAGES = 4
+MAX_MEDIA = 9
 ALT_MAX_LENGTH = 1000
 
 
 class Image(models.Model):
-	"""Картинка поста. Файл всегда WebP, перекодированный в post/media.py."""
+	"""Вложение поста. Сохраняем прежнюю таблицу и связь images для существующих постов."""
+
+	class Kind(models.TextChoices):
+		IMAGE = 'image', 'Изображение'
+		VIDEO = 'video', 'Видео'
+		GIF = 'gif', 'GIF'
+		AUDIO = 'audio', 'Аудио'
 
 	id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-	file = models.ImageField("Изображение", upload_to=post_image_path, default=None, null=True)
+	kind = models.CharField("Тип", max_length=5, choices=Kind, default=Kind.IMAGE)
+	file = models.FileField("Файл", upload_to=post_image_path, default=None, null=True)
 	post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='images', verbose_name="Пост")
 	post_id: UUID
 	alt = models.CharField("Описание для незрячих", max_length=ALT_MAX_LENGTH, blank=True, default="")
@@ -530,12 +537,16 @@ class Image(models.Model):
 
 	class Meta:
 		ordering = ['position']
-		verbose_name = 'Картинка'
-		verbose_name_plural = 'Картинки'
+		verbose_name = 'Вложение'
+		verbose_name_plural = 'Вложения'
+
+	@property
+	def is_image(self):
+		return self.kind in (self.Kind.IMAGE, self.Kind.GIF)
 
 	@property
 	def ratio(self):
-		"""Пропорции одиночной картинки в ленте: как есть, но не уже 4:5 и не шире 2:1."""
+		"""Пропорции одиночного вложения в ленте: как есть, но не уже 4:5 и не шире 2:1."""
 		if not self.width or not self.height:
 			return '16 / 9'
 		value = min(max(self.width / self.height, 0.8), 2.0)

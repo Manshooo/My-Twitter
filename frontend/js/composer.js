@@ -7,7 +7,7 @@ import { POST_MAX, errorsOf, formatCount } from './util.js';
 
 // ---------- Composer ----------
 export const composer = () => document.getElementById('composer');
-// Выбранные картинки по формам: [{file, url, alt}]. Порядок = порядок в посте.
+// Выбранные вложения по формам: [{file, url, alt}]. Порядок = порядок в посте.
 const attachments = new WeakMap();
 
 function filesOf(form) {
@@ -16,7 +16,7 @@ function filesOf(form) {
 }
 
 // Composer один на страницу, а пишут в нём новый пост, ответ на любой пост или правку своего.
-// Режим: {kind: 'new'} | {kind: 'reply', id, name} | {kind: 'quote', id, name} | {kind: 'edit', id, hasImages}.
+// Режим: {kind: 'new'} | {kind: 'reply', id, name} | {kind: 'quote', id, name} | {kind: 'edit', id, hasMedia}.
 // Черновик у каждого режима свой: начатый пост не уедет ответом и наоборот.
 const COMPOSER_TEXT = {
 	new: { title: 'Новый пост', submit: 'Опубликовать', busy: 'Публикуем…', done: 'Пост опубликован' },
@@ -101,10 +101,10 @@ export function openComposer(mode, text) {
 	form.querySelector('[data-composer-quote-of]').value = mode.kind === 'quote' ? mode.id : '';
 	form.querySelector('[data-composer-quoting]').hidden = mode.kind !== 'quote';
 	form.querySelector('[data-composer-quoting-name]').textContent = mode.name || '';
-	// У правки картинки не меняются — прячем всё, что про вложения.
+	// У правки вложения не меняются — прячем всё, что про вложения.
 	form.querySelector('.composer-tools').hidden = mode.kind === 'edit';
 	if (mode.kind === 'edit' && pollActive(form)) setPoll(form, false);
-	form.querySelector('[data-composer-edit-note]').hidden = !(mode.kind === 'edit' && mode.hasImages);
+	form.querySelector('[data-composer-edit-note]').hidden = !(mode.kind === 'edit' && mode.hasMedia);
 	modal.querySelector('[data-composer-title]').textContent = labels.title;
 	const textarea = form.querySelector('textarea');
 	textarea.placeholder = mode.kind === 'reply' ? 'Ваш ответ' : mode.kind === 'quote' ? 'Ваш комментарий' : textarea.dataset.placeholder;
@@ -130,7 +130,7 @@ export function trapFocus(event) {
 	const dialog = Array.from(document.querySelectorAll('.modal, .lightbox')).find((el) => !el.hidden);
 	if (!dialog) return;
 	const focusable = Array.from(dialog.querySelectorAll(
-		'button, [href], input:not([type="hidden"]), textarea, select, [tabindex]:not([tabindex="-1"])'
+		'button, [href], input:not([type="hidden"]), textarea, select, audio[controls], video[controls], [tabindex]:not([tabindex="-1"])'
 	)).filter((el) => !el.disabled && !el.closest('[hidden]') && !el.classList.contains('sr'));
 	if (!focusable.length) return;
 	const first = focusable[0];
@@ -183,7 +183,7 @@ export function openEdit(btn) {
 	const card = btn.closest('[data-post-id]');
 	const text = card.querySelector('.post-text');
 	openComposer(
-		{ kind: 'edit', id: card.dataset.postId, hasImages: btn.hasAttribute('data-has-images') },
+		{ kind: 'edit', id: card.dataset.postId, hasMedia: btn.hasAttribute('data-has-media') },
 		text ? text.textContent : '',
 	);
 }
@@ -242,6 +242,7 @@ export function closeComposer() {
 	const modal = composer();
 	if (!modal || modal.hidden) return;
 	closeMentions();
+	modal.querySelectorAll('audio').forEach((audio) => audio.pause());
 	modal.hidden = true;
 	syncModalOpen();
 	restoreFocus();
@@ -263,14 +264,14 @@ export function updateCounter(form) {
 	counter.textContent = n + ' / ' + max;
 	counter.classList.toggle('warn', n > max - 50 && n <= max);
 	counter.classList.toggle('over', n > max);
-	const keepsImages = composerMode.kind === 'edit' && composerMode.hasImages;
-	const hasContent = textarea.value.trim() || filesOf(form).length || keepsImages;
-	// Опрос: нужен вопрос (текст) и хотя бы два варианта. Картинки и опрос — не вместе.
+	const keepsMedia = composerMode.kind === 'edit' && composerMode.hasMedia;
+	const hasContent = textarea.value.trim() || filesOf(form).length || keepsMedia;
+	// Опрос: нужен вопрос (текст) и хотя бы два варианта. Файлы и опрос — не вместе.
 	const poll = pollActive(form);
 	const pollReady = !poll || (textarea.value.trim() && filledPollOptions(form) >= 2);
 	form.querySelector('[type="submit"]').disabled = Boolean(form.dataset.busy) || !hasContent || !pollReady || n > max;
 	const attach = form.querySelector('[data-composer-attach]');
-	if (attach) attach.disabled = poll || filesOf(form).length >= Number(form.dataset.maxImages || 4);
+	if (attach) attach.disabled = poll || filesOf(form).length >= Number(form.dataset.maxMedia);
 	const pollButton = form.querySelector('.composer-tools [data-poll-toggle]');
 	if (pollButton) pollButton.disabled = filesOf(form).length > 0;
 }
@@ -291,16 +292,23 @@ function renderAttachments(form) {
 	list.replaceChildren();
 	files.forEach((item, i) => {
 		const node = template.content.firstElementChild.cloneNode(true);
-		node.querySelector('[data-attachment-preview]').src = item.url;
+		const preview = node.querySelector(item.kind);
+		preview.src = item.url;
+		if (item.kind === 'audio') {
+			preview.parentElement.hidden = false;
+			preview.setAttribute('aria-label', item.file.name);
+		} else {
+			preview.hidden = false;
+		}
 		const remove = node.querySelector('[data-attachment-remove]');
 		remove.dataset.index = String(i);
-		remove.setAttribute('aria-label', 'Убрать картинку ' + (i + 1));
+		remove.setAttribute('aria-label', 'Убрать вложение ' + (i + 1));
 		const alt = node.querySelector('[data-attachment-alt]');
 		const label = node.querySelector('[data-attachment-alt-label]');
 		alt.id = form.id + '-alt-' + i;
 		alt.value = item.alt || '';
 		label.htmlFor = alt.id;
-		label.textContent = 'Описание картинки ' + (i + 1);
+		label.textContent = 'Описание вложения ' + (i + 1);
 		list.appendChild(node);
 	});
 	list.hidden = files.length === 0;
@@ -308,20 +316,26 @@ function renderAttachments(form) {
 }
 
 export function addFiles(form, fileList) {
+	if (pollActive(form) || composerMode.kind === 'edit') return;
 	collectAlts(form);
 	const files = filesOf(form);
-	const maxImages = Number(form.dataset.maxImages || 4);
+	const accepted = form.querySelector('[data-composer-file]').accept.split(',');
+	const maxMedia = Number(form.dataset.maxMedia);
 	const maxBytes = Number(form.dataset.maxMb || 10) * 1024 * 1024;
 	const problems = [];
 	Array.from(fileList).forEach((file) => {
-		if (files.length >= maxImages) {
-			problems.push('Не больше ' + maxImages + ' картинок.');
-		} else if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
-			problems.push('«' + file.name + '»: поддерживаются JPEG, PNG, WebP и GIF.');
+		const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+		if (files.length >= maxMedia) {
+			problems.push('Не больше ' + maxMedia + ' вложений.');
+		} else if (!accepted.includes(file.type) && !accepted.includes(ext)) {
+			problems.push('«' + file.name + '»: выберите JPEG, PNG, WebP, GIF, MP4, WebM, MP3, M4A, OGG, WAV или FLAC.');
 		} else if (file.size > maxBytes) {
 			problems.push('«' + file.name + '» больше ' + form.dataset.maxMb + ' МБ.');
 		} else {
-			files.push({ file: file, url: URL.createObjectURL(file), alt: '' });
+			let kind = 'img';
+			if (file.type.startsWith('audio/') || ['.mp3', '.m4a', '.ogg', '.wav', '.flac'].includes(ext)) kind = 'audio';
+			else if (file.type.startsWith('video/') || ['.webm', '.mp4'].includes(ext)) kind = 'video';
+			files.push({ file, kind, url: URL.createObjectURL(file), alt: '' });
 		}
 	});
 	showComposerError(form, Array.from(new Set(problems)));
@@ -380,7 +394,7 @@ export function composerOf(event) {
 	return elt && elt.matches && elt.matches('[data-composer-form]') ? elt : null;
 }
 
-// Картинки живут в списке JS (их можно вставить, перетащить, убрать), поэтому
+// Вложения живут в списке JS (их можно вставить, перетащить, убрать), поэтому
 // в запрос их кладём сами — вместе с описаниями, в том же порядке.
 document.addEventListener('htmx:configRequest', (event) => {
 	const form = composerOf(event);

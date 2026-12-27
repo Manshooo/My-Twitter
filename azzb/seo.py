@@ -50,7 +50,7 @@ def _posting(request, post, schema_type):
 		data['text'] = post.text
 	if post.edited_at:
 		data['dateModified'] = post.edited_at.isoformat()
-	images = [request.build_absolute_uri(image.file.url) for image in post.images.all() if image.file]
+	images = [request.build_absolute_uri(image.file.url) for image in post.images.all() if image.file and image.is_image]
 	if images:
 		data['image'] = images
 	return data

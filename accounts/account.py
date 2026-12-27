@@ -116,7 +116,7 @@ def collect_user_data(user):
 			'quote_of': post.quote_of_id,
 			'poll': _poll(post),
 			'hidden_by_moderator': bool(post.hidden_at),
-			'images': [{'file': attach(image.file, f'posts/{post.pk}'), 'alt': image.alt} for image in post.images.all()],
+			'images': [{'file': attach(image.file, f'posts/{post.pk}'), 'alt': image.alt, 'kind': image.kind} for image in post.images.all()],
 			'previous_versions': [
 				{'text': revision.text, 'valid_from': revision.valid_from, 'replaced_at': revision.replaced_at}
 				for revision in post.revisions.all()
@@ -213,7 +213,7 @@ def collect_user_data(user):
 @login_required
 @rate_limit('export', '3/h', message='Архив можно скачивать не чаще трёх раз в час.')
 def export_data(request):
-	"""ZIP: data.json со всеми данными и папки с картинками профиля и постов."""
+	"""ZIP: data.json со всеми данными и папки с картинками профиля и вложениями постов."""
 	data, files = collect_user_data(request.user)
 	archive = tempfile.SpooledTemporaryFile(max_size=20 * 1024 * 1024)
 	with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as bundle:
@@ -223,7 +223,7 @@ def export_data(request):
 			'data.json — аккаунт, профиль, посты (с прежними версиями и ещё не стёртыми удалёнными), лайки,\n'
 			'подписки, блокировки, жалобы и журнал входов и публикаций.\n'
 			'conversations в data.json — личные сообщения (ваши и собеседников), messages/ — картинки из них.\n'
-			'profile/ и posts/ — загруженные вами картинки (в том виде, в каком они хранятся на сайте).\n'
+			'profile/ и posts/ — загруженные вами файлы (в том виде, в каком они хранятся на сайте).\n'
 		))
 		for name, field in files:
 			try:

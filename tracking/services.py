@@ -10,7 +10,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from accounts import consent
-from post.models import Hashtag, Post
+from post.models import MAX_MEDIA, Hashtag, Post
 
 from . import partitions
 from .models import Device, Impression, InteractionEvent, Surface
@@ -149,7 +149,7 @@ def ingest(request, items):
 				continue
 			data['domain'] = _domain(item['domain'])
 		elif kind == InteractionEvent.Kind.MEDIA_OPEN:
-			data['index'] = _int(item.get('index'), 0, 3) or 0
+			data['index'] = _int(item.get('index'), 0, MAX_MEDIA - 1) or 0
 		elif kind == InteractionEvent.Kind.SEARCH_CLICK:
 			data['position'] = _int(item.get('position'), 0, 10000)
 			if item.get('result') in ('post', 'person', 'tag'):

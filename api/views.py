@@ -26,7 +26,7 @@ def _getlist(data, key):
 @rate_limit('post', *POST_RATES)
 @api_view(['POST'])
 def create_post(request):
-	"""Новый пост или ответ: текст и до 4 картинок
+	"""Новый пост или ответ: текст и до 9 вложений (изображения, GIF, видео, аудио)
 	(multipart: text, images[], alt[] в том же порядке, reply_to — id поста, если это ответ,
 	quote_of — если цитата)."""
 	data = request.data
