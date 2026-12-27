@@ -6,8 +6,12 @@ from .models import Image, Post, PostRevision
 class ImageInline(admin.TabularInline):
 	model = Image
 	extra = 0
-	fields = ('file', 'alt', 'position', 'width', 'height')
-	readonly_fields = ('width', 'height')
+	fields = ('file', 'kind', 'alt', 'position', 'width', 'height')
+	readonly_fields = ('file', 'kind', 'width', 'height')
+
+	def has_add_permission(self, request, obj=None):
+		# Новые файлы проходят обработку при публикации.
+		return False
 
 
 class RevisionInline(admin.TabularInline):

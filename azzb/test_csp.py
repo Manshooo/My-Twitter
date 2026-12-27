@@ -18,11 +18,10 @@ class ContentSecurityPolicyTests(TestCase):
 		self.assertNotIn('unsafe-inline', directive(policy, 'script-src'))
 		self.assertNotIn('unsafe-eval', policy)
 		self.assertIn("frame-ancestors 'none'", policy)
-		report = response['Content-Security-Policy-Report-Only']
+		self.assertNotIn('Content-Security-Policy-Report-Only', response)
 		for source in settings.CSP_WS_SOURCES:
-			self.assertIn(source, directive(report, 'connect-src').split())
-		for name in ('script-src', 'style-src', 'img-src', 'worker-src', 'manifest-src', 'frame-ancestors'):
-			self.assertEqual(directive(policy, name), directive(report, name))
+			self.assertIn(source, directive(policy, 'connect-src').split())
+		self.assertEqual(directive(policy, 'media-src'), "media-src 'self' blob:")
 		# Фильтры [...] в hx-trigger htmx исполняет через eval — их быть не должно;
 		# <script> из подгруженного HTML с 'strict-dynamic' запустился бы — htmx их не исполняет.
 		self.assertContains(response, '"allowEval": false, "allowScriptTags": false')
@@ -46,20 +45,20 @@ class ContentSecurityPolicyTests(TestCase):
 	def test_admin_local_scripts(self):
 		response = self.client.get(reverse('admin:login'))
 		self.assertContains(response, 'admin/js/theme')
-		self.assertEqual(directive(response['Content-Security-Policy-Report-Only'], 'script-src'), "script-src 'self'")
+		self.assertEqual(directive(response['Content-Security-Policy'], 'script-src'), "script-src 'self'")
 		self.assertNotIn('strict-dynamic', response['Content-Security-Policy'])
 
 	@override_settings(SMARTCAPTCHA_CLIENT_KEY='test', SMARTCAPTCHA_SERVER_KEY='test')
 	def test_captcha_nonce_and_sources(self):
 		response = self.client.get(reverse('account_signup'))
-		policy = response['Content-Security-Policy-Report-Only']
+		policy = response['Content-Security-Policy']
 		nonce = re.search(r"'nonce-([^']+)'", policy).group(1)
 		self.assertContains(response, f'captcha.js" nonce="{nonce}"')
 		for name in ('connect-src', 'frame-src'):
 			self.assertIn('https://smartcaptcha.yandexcloud.net', directive(policy, name))
 			self.assertIn('https://mc.yandex.ru', directive(policy, name))
 
-	@override_settings(DEBUG=True)
+	@override_settings(DEBUG=True, SECURE_CSP={}, SECURE_CSP_REPORT_ONLY=policy(['ws://localhost:8000']))
 	def test_debug_only_reports(self):
 		response = self.client.get('/')
 		self.assertIn('Content-Security-Policy-Report-Only', response)
@@ -68,9 +67,8 @@ class ContentSecurityPolicyTests(TestCase):
 	@override_settings(
 		SECURE_CSP=policy(['wss://stage.example.org:8443']),
 		SECURE_CSP_REPORT_ONLY={},
-		MIDDLEWARE=[item for item in settings.MIDDLEWARE if item != 'azzb.csp.legacy_enforcement'],
 	)
-	def test_builtin_middleware_in_isolation(self):
+	def test_staging_websocket_source(self):
 		response = self.client.get('/')
 		self.assertNotIn('Content-Security-Policy-Report-Only', response)
 		header = response['Content-Security-Policy']

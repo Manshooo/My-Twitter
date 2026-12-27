@@ -22,10 +22,8 @@
 			{% if post %}
 				<div class="report-quote">
 					{% if post.hidden_at %}<p class="hint">Уже скрыт: {{ post.hidden_reason }}</p>{% endif %}
-					<p class="post-text">{{ post.text|default:"(только картинки)" }}</p>
-					{% if post.images.all %}
-						<div class="mod-thumbs">{% for image in post.images.all %}<img src="{{ image.file.url }}" alt="{{ image.alt }}">{% endfor %}</div>
-					{% endif %}
+					<p class="post-text">{{ post.text|default:"(только вложения)" }}</p>
+					{% include "post/_gallery.html" with media=post.images.all only %}
 					<a class="hint" href="{% url 'post' post.id %}">Открыть пост · {{ post.created_at|date:"j E, H:i" }}</a>
 				</div>
 			{% else %}

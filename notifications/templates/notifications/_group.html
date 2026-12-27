@@ -39,7 +39,7 @@
 			{% endif %}
 		</p>
 		{% if verb == 'like' or verb == 'repost' or verb == 'poll_end' %}
-			<a class="notif-quote" href="{% url 'post' post.pk %}">{% if post.text %}{{ post.text|truncatechars:200 }}{% else %}Пост с картинкой{% endif %}</a>
+			<a class="notif-quote" href="{% url 'post' post.pk %}">{% if post.text %}{{ post.text|truncatechars:200 }}{% else %}Пост с вложениями{% endif %}</a>
 		{% elif verb == 'reply' or verb == 'quote' or verb == 'mention' %}
 			{% if post.text %}<p class="post-text notif-post">{{ post.text|linkify }}</p>{% endif %}
 			<div class="actions notif-actions" role="group" aria-label="Действия с постом">

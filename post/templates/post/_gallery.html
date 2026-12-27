@@ -1,0 +1,22 @@
+{% if media %}{% with count=media|length %}
+<div class="media media-{{ count }}{% if count == 1 and media.0.kind == 'audio' %} media-audio{% endif %}"{% if count == 1 and media.0.kind != 'audio' %} style="aspect-ratio: {{ media.0.ratio }}"{% endif %} data-gallery>
+	{% for item in media %}
+		{% if item.file %}
+			<a class="media-cell nu" href="{{ item.file.url }}" data-lightbox="{{ forloop.counter0 }}" data-kind="{{ item.kind }}" data-alt="{{ item.alt }}" aria-label="{{ item.get_kind_display }} {{ forloop.counter }} из {{ count }}{% if item.alt %}. {{ item.alt }}{% endif %}">
+				{% if item.kind == 'audio' %}
+					<span class="audio-tile"><svg class="icon" aria-hidden="true"><use href="#i-audio"></use></svg>Аудио</span>
+				{% elif item.kind == 'video' %}
+					<video src="{{ item.file.url }}#t=0.1" muted playsinline preload="metadata" aria-hidden="true"></video>
+					<span class="play-badge" aria-hidden="true"><svg class="icon"><use href="#i-play"></use></svg></span>
+				{% else %}
+					<img src="{{ item.file.url }}" alt="{{ item.alt|default:'Без описания' }}"{% if item.width %} width="{{ item.width }}" height="{{ item.height }}"{% endif %} loading="lazy" decoding="async">
+					{% if item.kind == 'gif' %}<span class="alt-badge" aria-hidden="true">GIF</span>
+					{% elif item.alt %}<span class="alt-badge" aria-hidden="true">ALT</span>{% endif %}
+				{% endif %}
+			</a>
+		{% else %}
+			<div class="media-cell ph"></div>
+		{% endif %}
+	{% endfor %}
+</div>
+{% endwith %}{% endif %}

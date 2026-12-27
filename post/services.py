@@ -11,9 +11,9 @@ from notifications.models import Notification
 from notifications.services import notify, retract
 from notifications.tasks import notify_poll_ended
 
-from .media import process_post_image
+from .attachments import process_attachment
 from .models import (
-	ALT_MAX_LENGTH, MAX_IMAGES, POLL_DURATIONS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX_LENGTH,
+	ALT_MAX_LENGTH, MAX_MEDIA, POLL_DURATIONS, POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX_LENGTH,
 	Bookmark, Hashtag, Image, Like, Mention, Poll, PollOption, PollVote, Post, PostHashtag, PostRevision,
 	shift_ancestor_counts, shift_repost_counts,
 )
@@ -22,7 +22,7 @@ from .text import hashtags, mentions
 
 
 def clean_post_input(text, uploads, alts):
-	"""Проверка текста и картинок. Возвращает (текст, [(картинка, alt)]) или бросает ValidationError
+	"""Проверка текста и вложений. Возвращает (текст, [(файл, alt)]) или бросает ValidationError
 	со списком понятных пользователю сообщений."""
 	text = (text or '').strip()
 	uploads = list(uploads or [])
@@ -30,22 +30,22 @@ def clean_post_input(text, uploads, alts):
 	errors = []
 	if len(text) > POST_MAX_LENGTH:
 		errors.append(f'Пост длиннее {POST_MAX_LENGTH} символов.')
-	if len(uploads) > MAX_IMAGES:
-		errors.append(f'К посту можно прикрепить не больше {MAX_IMAGES} картинок.')
+	if len(uploads) > MAX_MEDIA:
+		errors.append(f'К посту можно прикрепить не больше {MAX_MEDIA} вложений.')
 	if not text and not uploads:
-		errors.append('Напишите что-нибудь или прикрепите картинку.')
+		errors.append('Напишите что-нибудь или прикрепите файл.')
 	if errors:
 		raise ValidationError(errors)
 
 	processed = []
 	for index, upload in enumerate(uploads):
 		try:
-			image = process_post_image(upload)
+			attachment = process_attachment(upload)
 		except ValidationError as error:
 			errors.extend(error.messages)
 			continue
 		alt = (alts[index] if index < len(alts) else '') or ''
-		processed.append((image, alt.strip()[:ALT_MAX_LENGTH]))
+		processed.append((attachment, alt.strip()[:ALT_MAX_LENGTH]))
 	if errors:
 		raise ValidationError(errors)
 	return text, processed
@@ -85,7 +85,7 @@ def sync_entities(post):
 			notify(profile, post.author, Notification.Verb.MENTION, post)
 
 
-def clean_poll(options, duration, text, has_images):
+def clean_poll(options, duration, text, has_media):
 	"""Варианты и срок опроса из формы. None — опроса нет. ValidationError — понятные сообщения."""
 	options = [option.strip() for option in options or [] if option and option.strip()]
 	if not options:
@@ -99,8 +99,8 @@ def clean_poll(options, duration, text, has_images):
 		errors.append('Варианты ответа не должны повторяться.')
 	if not (text or '').strip():
 		errors.append('Напишите вопрос опроса.')
-	if has_images:
-		errors.append('К опросу нельзя прикрепить картинки.')
+	if has_media:
+		errors.append('К опросу нельзя прикрепить файлы.')
 	try:
 		hours = int(duration)
 	except (TypeError, ValueError):
@@ -136,7 +136,7 @@ def publish_post(author, text='', uploads=(), alts=(), reply_to=None, quote_of=N
 	"""Новый пост, ответ или цитата, по желанию — с опросом. reply_to и quote_of — посты,
 	которые автор видит (проверяет вызывающий, см. find_post_target)."""
 	poll = clean_poll(poll_options, poll_duration, text, bool(uploads))
-	text, images = clean_post_input(text, uploads, alts)
+	text, attachments = clean_post_input(text, uploads, alts)
 	saved = []
 	try:
 		with transaction.atomic():
@@ -161,9 +161,9 @@ def publish_post(author, text='', uploads=(), alts=(), reply_to=None, quote_of=N
 				PollOption.objects.bulk_create(
 					[PollOption(poll=created, text=option, position=index) for index, option in enumerate(options)]
 				)
-			for position, (image, alt) in enumerate(images):
-				row = Image(post=post, alt=alt, position=position, width=image.width, height=image.height)
-				row.file.save(image.content.name, image.content, save=False)
+			for position, (media, alt) in enumerate(attachments):
+				row = Image(post=post, alt=alt, position=position, kind=media.kind, width=media.width, height=media.height)
+				row.file.save(media.content.name, media.content, save=False)
 				saved.append(row.file)
 				row.save()
 	except Exception:
@@ -175,14 +175,14 @@ def publish_post(author, text='', uploads=(), alts=(), reply_to=None, quote_of=N
 
 
 def edit_post(post, text):
-	"""Новый текст поста. Картинки не меняются. Прежний текст уходит в историю.
+	"""Новый текст поста. Вложения не меняются. Прежний текст уходит в историю.
 	Возвращает True, если текст правда изменился."""
 	text = (text or '').strip()
 	errors = []
 	if len(text) > POST_MAX_LENGTH:
 		errors.append(f'Пост длиннее {POST_MAX_LENGTH} символов.')
 	if not text and not post.images.exists():
-		errors.append('Пост без картинок не может быть пустым.')
+		errors.append('Пост без вложений не может быть пустым.')
 	if errors:
 		raise ValidationError(errors)
 	with transaction.atomic():
@@ -217,7 +217,7 @@ def delete_post(post):
 
 
 def purge_posts(posts):
-	"""Стереть содержимое удалённых постов: текст, картинки (файлы удалит сигнал), прежние
+	"""Стереть содержимое удалённых постов: текст, вложения (файлы удалит сигнал), прежние
 	версии, лайки. Строка остаётся пустой заглушкой, чтобы ветка не рвалась."""
 	with transaction.atomic():
 		ids = list(posts.filter(deleted_at__isnull=False, purged_at__isnull=True).values_list('pk', flat=True))

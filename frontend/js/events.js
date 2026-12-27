@@ -1,4 +1,4 @@
-import { addFiles, autosize, closeComposer, composer, composerMode, imageFiles, openComposer, openEdit, openQuote, openReply, removeAttachment, saveDraftSoon, trapFocus, updateCounter } from './composer.js';
+import { addFiles, autosize, closeComposer, composer, composerMode, openComposer, openEdit, openQuote, openReply, removeAttachment, saveDraftSoon, trapFocus, updateCounter } from './composer.js';
 import { cookieBanner, openCookieSettings, saveCookieChoice, showCookieOptions } from './cookies.js';
 import { applyCrop, closeCropper, crop, cropperEl, drawCrop, moveCropDrag, openCropper, setCropZoom, startCropDrag } from './cropper.js';
 import { closeLightbox, lightboxEl, openLightbox, stepLightbox } from './lightbox.js';
@@ -17,8 +17,8 @@ document.addEventListener('click', (event) => {
 		if (!menu || menu === event.target) closeMenus();
 		const modal = composer();
 		if (modal && event.target === modal) closeComposer();
-		// Клик мимо картинки в просмотрщике закрывает его.
-		if (event.target.closest('#lightbox') && !event.target.closest('img')) closeLightbox();
+		// Клик мимо вложения в просмотрщике закрывает его.
+		if (event.target.matches('#lightbox')) closeLightbox();
 		return;
 	}
 	if (target.matches('[data-menu-toggle]')) { event.preventDefault(); toggleMenu(target); return; }
@@ -38,7 +38,7 @@ document.addEventListener('click', (event) => {
 	if (target.matches('[data-composer-attach]')) { event.preventDefault(); target.form.querySelector('[data-composer-file]').click(); return; }
 	if (target.matches('[data-attachment-remove]')) { event.preventDefault(); removeAttachment(target.form, Number(target.dataset.index)); return; }
 	if (target.matches('[data-lightbox]')) {
-		// Ctrl/⌘/Shift+клик — открыть картинку в новой вкладке, как обычную ссылку.
+		// Ctrl/⌘/Shift+клик — открыть файл в новой вкладке, как обычную ссылку.
 		if (event.ctrlKey || event.metaKey || event.shiftKey) return;
 		if (openLightbox(target)) event.preventDefault();
 		return;
@@ -70,6 +70,7 @@ document.addEventListener('keydown', (event) => {
 	}
 	const box = lightboxEl();
 	if (box && !box.hidden) {
+		if (event.key !== 'Escape' && event.target.matches('video, audio')) return;
 		if (event.key === 'ArrowLeft') { event.preventDefault(); stepLightbox(-1); return; }
 		if (event.key === 'ArrowRight') { event.preventDefault(); stepLightbox(1); return; }
 		if (event.key === 'Escape') { closeLightbox(); return; }
@@ -131,8 +132,8 @@ document.addEventListener('change', (event) => {
 document.addEventListener('paste', (event) => {
 	const form = event.target.closest && event.target.closest('[data-composer-form]');
 	if (!form || composerMode.kind === 'edit') return;
-	const files = imageFiles(event.clipboardData && event.clipboardData.files);
-	if (!files.length) return;
+	const files = event.clipboardData?.files;
+	if (!files?.length) return;
 	event.preventDefault();
 	addFiles(form, files);
 });
@@ -157,7 +158,7 @@ document.addEventListener('drop', (event) => {
 	if (!form) return;
 	event.preventDefault();
 	form.classList.remove('dragging');
-	addFiles(form, imageFiles(event.dataTransfer.files));
+	addFiles(form, event.dataTransfer.files);
 });
 
 // Обычные формы с подтверждением: <form data-confirm="Точно?"> (htmx-кнопкам хватает hx-confirm).

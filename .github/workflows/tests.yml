@@ -78,7 +78,15 @@ jobs:
       - name: Audit dependencies
         run: |
           python -m pip install pip-audit==2.10.1
-          pip-audit -r requirements.txt
+          # ImageMath в проекте не используется. Снимаем исключение, как только PyPI
+          # предложит новый стабильный Pillow (исправление заявлено в 13.1.0).
+          latest=$(python -m pip index versions Pillow --json | python -c 'import json, sys; print(json.load(sys.stdin)["latest"])')
+          audit_args=()
+          if [[ "$latest" == "13.0.0" ]] && grep -Fxq 'Pillow==13.0.0' requirements.txt; then
+            echo "::warning::Временное исключение для Pillow 13.0.0 (CVE-2026-137940, ImageMath)"
+            audit_args+=(--ignore-vuln CVE-2026-137940)
+          fi
+          pip-audit -r requirements.txt "${audit_args[@]}"
 
   # CSS и JS из frontend/ (docs/frontend.md): ESLint и сборка esbuild.
   frontend:

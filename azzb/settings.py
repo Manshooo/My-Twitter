@@ -69,15 +69,13 @@ CSP_WS_SOURCES = env(
 	'CSP_WS_SOURCES',
 	'ws://localhost:8000 ws://127.0.0.1:8000' if DEBUG else 'wss://azzb.ru wss://www.azzb.ru',
 ).split()
-CSP_ENFORCE = not DEBUG and env_bool('DJANGO_CSP_ENFORCE')
-SECURE_CSP = policy(CSP_WS_SOURCES) if CSP_ENFORCE else {}
-SECURE_CSP_REPORT_ONLY = {} if CSP_ENFORCE else policy(CSP_WS_SOURCES)
+SECURE_CSP = {} if DEBUG else policy(CSP_WS_SOURCES)
+SECURE_CSP_REPORT_ONLY = policy(CSP_WS_SOURCES) if DEBUG else {}
 
 MIDDLEWARE = [
 	'django.middleware.security.SecurityMiddleware',
 	'django.middleware.csp.ContentSecurityPolicyMiddleware',
 	'azzb.csp.admin_policy',
-	*(['azzb.csp.legacy_enforcement'] if not CSP_ENFORCE else []),
 	# Статику отдаёт само приложение (A10): она лежит в образе вместе с кодом и не расходится с ним при выкладке.
 	'whitenoise.middleware.WhiteNoiseMiddleware',
 	'django.contrib.sessions.middleware.SessionMiddleware',

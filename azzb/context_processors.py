@@ -6,8 +6,9 @@ from moderation.models import Report
 from moderation.services import can_moderate
 from dm.services import unread_count as unread_messages
 from notifications.services import unread_count
+from post.attachments import MEDIA_ACCEPT
 from post.media import ACCEPT, MAX_UPLOAD_MB
-from post.models import ALT_MAX_LENGTH, MAX_IMAGES, POLL_DURATIONS, POLL_OPTION_MAX_LENGTH
+from post.models import ALT_MAX_LENGTH, MAX_MEDIA, POLL_DURATIONS, POLL_OPTION_MAX_LENGTH
 from post.serializer import POST_MAX_LENGTH
 from tracking.services import collecting
 
@@ -54,7 +55,8 @@ def ui(request):
 		'trends': SimpleLazyObject(trends),
 		'post_max_length': POST_MAX_LENGTH,
 		'image_accept': ACCEPT,
-		'max_images': MAX_IMAGES,
+		'media_accept': MEDIA_ACCEPT,
+		'max_media': MAX_MEDIA,
 		'max_upload_mb': MAX_UPLOAD_MB,
 		'alt_max_length': ALT_MAX_LENGTH,
 		'poll_durations': list(POLL_DURATIONS.items()),

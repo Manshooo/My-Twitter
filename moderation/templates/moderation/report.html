@@ -11,7 +11,7 @@
 		{% if post %}
 			<blockquote class="report-quote">
 				<span><b>{{ post.author.username }}</b> <span class="muted">@{{ post.author.user.username }}</span></span>
-				<p>{{ post.text|truncatechars:280|default:"(только картинки)" }}</p>
+				<p>{{ post.text|truncatechars:280|default:"(только вложения)" }}</p>
 			</blockquote>
 		{% endif %}
 		<form method="post" class="form">
