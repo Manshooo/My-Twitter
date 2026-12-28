@@ -32,11 +32,16 @@ class RssTests(TestCase):
 		reply = publish_post(self.bob.profile, 'Ответ #коты', reply_to=post)
 		quote = publish_post(self.alice.profile, 'Цитата', quote_of=reply)
 		Post.objects.create(author=self.bob.profile, is_repost=True, repost_of=post)
+		context = (
+			f'<p>В ответ на <a href="https://testserver/p/{post.pk}/">сообщение</a> '
+			'<a href="https://testserver/users/alice/">@alice</a></p>'
+		)
 		tag_url = reverse('hashtag-rss', args=['коты'])
 		self.assertRedirects(self.client.get(reverse('hashtag-rss', args=['Коты'])), tag_url, status_code=301)
 		for path, page, posts in (
 			('/rss.xml', '/', [quote, reply, post]),
 			('/users/alice/rss.xml', '/users/alice/', [quote, post]),
+			('/users/bob/rss.xml', '/users/bob/', [reply]),
 			(tag_url, reverse('hashtag', args=['коты']), [reply, post]),
 		):
 			with self.subTest(path=path):
@@ -49,13 +54,54 @@ class RssTests(TestCase):
 				self.assertEqual([i.findtext('link') for i in items], [f'https://testserver/p/{p.pk}/' for p in posts])
 				for item, published in zip(items, posts, strict=True):
 					self.assertEqual(item.findtext('guid'), item.findtext('link'))
-					self.assertEqual(item.findtext('description'), published.text)
+					prefix = context if published == reply else ''
+					self.assertEqual(item.findtext('description'), prefix + published.text)
+					if published == reply:
+						self.assertEqual(item.findtext('title'), '@bob (ответ @alice) — Ответ #коты')
+					else:
+						self.assertNotIn('(ответ', item.findtext('title'))
 					self.assertEqual(
 						item.findtext('{http://purl.org/dc/elements/1.1/}creator'), f'@{published.author.user.username}'
 					)
 					self.assertEqual(
 						parsedate_to_datetime(item.findtext('pubDate')), published.created_at.replace(microsecond=0)
 					)
+
+	def test_nested_reply_links_to_direct_parent_without_extra_queries(self):
+		root = publish_post(self.alice.profile, 'Начало')
+		parent = publish_post(self.bob.profile, 'Продолжение', reply_to=root)
+		publish_post(self.alice.profile, 'Согласна #тест', reply_to=parent)
+		with self.assertNumQueries(2):
+			rss(RequestFactory().get('/rss.xml'))
+		item = self.channel(reverse('hashtag-rss', args=['тест'])).find('item')
+		self.assertEqual(item.findtext('title'), '@alice (ответ @bob) — Согласна #тест')
+		self.assertEqual(
+			item.findtext('description'),
+			f'<p>В ответ на <a href="https://testserver/p/{parent.pk}/">сообщение</a> '
+			'<a href="https://testserver/users/bob/">@bob</a></p>Согласна #тест',
+		)
+
+	def test_unavailable_parent_never_reveals_identity_or_link(self):
+		parent = publish_post(self.alice.profile, 'Не для RSS')
+		reply = publish_post(self.bob.profile, 'Мой ответ', reply_to=parent)
+		self.client.force_login(self.alice)
+		for case in ('private', 'opted_out', 'hidden', 'deleted', 'missing'):
+			with self.subTest(case=case):
+				self.alice.profile.is_private = case == 'private'
+				self.alice.profile.search_indexing = case != 'opted_out'
+				self.alice.profile.save()
+				Post.objects.filter(pk=parent.pk).update(
+					hidden_at=timezone.now() if case == 'hidden' else None,
+					deleted_at=timezone.now() if case == 'deleted' else None,
+				)
+				if case == 'missing':
+					Post.objects.filter(pk=reply.pk).update(reply_to=None)
+				item = self.channel('/users/bob/rss.xml').find('item')
+				self.assertEqual(item.findtext('title'), '@bob (ответ) — Мой ответ')
+				self.assertEqual(item.findtext('description'), '<p>Ответ на недоступное сообщение</p>Мой ответ')
+				xml = ElementTree.tostring(item, encoding='unicode')
+				for value in (str(parent.pk), 'alice', parent.text):
+					self.assertNotIn(value, xml)
 
 	def test_even_the_author_gets_only_public_content(self):
 		secret = publish_post(self.alice.profile, 'Секрет #тест')
