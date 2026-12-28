@@ -3,6 +3,7 @@
 {% comment %} Профиль для гостя (R2-GuestProfile): шапка и первая страница постов, если автор разрешил поисковики;
    подписки и действия — после входа. У закрытого аккаунта — без «О себе», баннера и постов. {% endcomment %}
 {% block title %}{{ profile.username }} (@{{ profile.user.username }}){% endblock title %}
+{% block rss_url %}{% if profile.indexable %}{% url 'profile-rss' profile.user.username %}{% endif %}{% endblock rss_url %}
 {% block meta_description %}{% if profile.is_private %}Закрытый аккаунт в AzzB{% elif profile.bio %}{{ profile.bio|truncatechars:150 }}{% else %}{{ profile.username }} (@{{ profile.user.username }}) в AzzB — посты, ответы и медиа{% endif %}{% endblock meta_description %}
 {% block og_type %}profile{% endblock og_type %}
 {% block metatags %}
@@ -39,6 +40,7 @@
 			{% if profile.bio and not profile.is_private %}<p class="post-text profile-bio">{{ profile.bio|linkify:"urls" }}</p>{% endif %}
 			<div class="profile-meta">
 				<span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-calendar"></use></svg>На AzzB с {{ profile.user.date_joined|date:"E Y" }}</span>
+				{% if rss_url %}<a href="{{ rss_url }}">RSS профиля</a>{% endif %}
 			</div>
 		</div>
 	</section>

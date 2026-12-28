@@ -1,6 +1,7 @@
 {% extends "azzb/azzb_base.html" %}
 {% load azzb_ui %}
 {% block title %}{{ profile.username }} (@{{ profile.user.username }}){% endblock title %}
+{% block rss_url %}{% if profile.indexable %}{% url 'profile-rss' profile.user.username %}{% endif %}{% endblock rss_url %}
 {% block meta_description %}{% if profile.bio %}{{ profile.bio|truncatechars:150 }}{% else %}{{ profile.username }} (@{{ profile.user.username }}) в AzzB — посты, ответы и медиа{% endif %}{% endblock meta_description %}
 {% block head_title %}{{ profile.username }}{% endblock head_title %}
 {% block main_class %} main-col{% endblock main_class %}
@@ -136,6 +137,7 @@
 				{% if profile.user.last_visit or profile.user.last_login %}
 					<span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock"></use></svg>В сети {% firstof profile.user.last_visit|ago:'long' profile.user.last_login|ago:'long' %}</span>
 				{% endif %}
+				{% if rss_url %}<a href="{{ rss_url }}">RSS профиля</a>{% endif %}
 			</div>
 
 			<div class="profile-counts">

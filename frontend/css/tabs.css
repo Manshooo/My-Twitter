@@ -22,6 +22,11 @@
 .tabs-tail { display: flex; align-items: center; padding: 0 var(--space-3) 0 var(--space-1); }
 /* На телефоне — под липкой шапкой. */
 @media (max-width: 760px) { .tabs-under-head { top: var(--h-header-m); } }
+/* На узком экране рядом с вкладками ленты остаются RSS и «Популярное». */
+@media (max-width: 359px) {
+	.feed-tabs .tab { font-size: 13px; padding-inline: var(--space-1); }
+	.feed-tabs .tabs-tail .btn-ghost { font-size: 13px; padding-inline: var(--space-2); }
+}
 
 /* Чип сортировки: 32 px, а зона нажатия — до 44 по высоте. */
 .chip {

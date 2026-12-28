@@ -44,6 +44,10 @@ class PostQuerySet(models.QuerySet['Post']):
 		originals = Post.objects.all()._visible(user).values('pk')
 		return posts.filter(Q(is_repost=False) | Q(repost_of__in=originals))
 
+	def indexable(self):
+		"""Посты для sitemap и RSS, независимо от того, кто открыл ссылку."""
+		return self.visible_to(None).filter(is_repost=False, author__search_indexing=True)
+
 	def _visible(self, user):
 		posts = (
 			self.filter(deleted_at__isnull=True, author__user__is_active=True)

@@ -8,11 +8,6 @@ from accounts.models import Profile
 from post.models import Hashtag, Post
 
 
-def _indexable_posts():
-	# visible_to(None) уже убирает закрытые аккаунты, забаненных, удалённое и скрытое.
-	return Post.objects.visible_to(None).filter(is_repost=False, author__search_indexing=True)
-
-
 class PagesSitemap(Sitemap):
 	def items(self):
 		return ['index', 'rules', 'privacy', 'cookies']
@@ -25,7 +20,7 @@ class PostsSitemap(Sitemap):
 	limit = 10000
 
 	def items(self):
-		return _indexable_posts().order_by('-created_at', '-id').only('id', 'created_at', 'edited_at')
+		return Post.objects.indexable().order_by('-created_at', '-id').only('id', 'created_at', 'edited_at')
 
 	def location(self, item):
 		return reverse('post', args=[item.pk])
@@ -52,7 +47,7 @@ class TagsSitemap(Sitemap):
 	limit = 10000
 
 	def items(self):
-		used = _indexable_posts().filter(hashtags=OuterRef('pk'))
+		used = Post.objects.indexable().filter(hashtags=OuterRef('pk'))
 		return Hashtag.objects.filter(Exists(used)).only('name').order_by('name')
 
 	def location(self, item):

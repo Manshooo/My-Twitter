@@ -18,6 +18,7 @@ from post.views import (
 	repost_post, vote_poll,
 )
 
+from .feeds import rss
 from .sitemaps import SITEMAPS
 from .views import (
 	devtools_workspace, following, healthz, index, legal_page, offline, robots_txt, search, service_worker,
@@ -28,6 +29,9 @@ urlpatterns = [
 	path('', index, name='index'),
 	path('healthz', healthz, name='healthz'),
 	path('robots.txt', robots_txt, name='robots'),
+	path('rss.xml', rss, name='rss'),
+	path('users/<str:slug>/rss.xml', rss, name='profile-rss'),
+	path('tags/<str:name>/rss.xml', rss, name='hashtag-rss'),
 	path('sw.js', service_worker, name='service-worker'),
 	path('offline/', offline, name='offline'),
 	path('sitemap.xml', sitemap_views.index, {'sitemaps': SITEMAPS, 'sitemap_url_name': 'sitemap-section'}, name='sitemap'),

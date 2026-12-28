@@ -1,6 +1,7 @@
 {% extends "azzb/guest_base.html" %}
 {% load seo show_posts %}
 {% block full_title %}AzzB{% endblock full_title %}
+{% block rss_url %}{% url 'rss' %}{% endblock rss_url %}
 {% block og_title %}AzzB — социальная сеть коротких постов{% endblock og_title %}
 {% block metatags %}
 	<meta name="yandex-verification" content="461141e64faf3f9b">
