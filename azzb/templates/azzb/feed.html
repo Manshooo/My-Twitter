@@ -1,6 +1,7 @@
 {% extends "azzb/azzb_base.html" %}
 {% load azzb_ui seo %}
 {% block title %}{% if feed == 'following' %}Подписки{% else %}Главная{% endif %}{% endblock title %}
+{% block rss_url %}{% if feed == 'for-you' %}{% url 'rss' %}{% endif %}{% endblock rss_url %}
 {% block full_title %}{% if feed == 'for-you' %}AzzB{% else %}{{ block.super }}{% endif %}{% endblock full_title %}
 {% block og_title %}{% if feed == 'for-you' %}AzzB — социальная сеть коротких постов{% else %}{{ block.super }}{% endif %}{% endblock og_title %}
 {% block metatags %}
@@ -16,11 +17,12 @@
 {% block content %}
 	<h1 class="sr">{% if feed == 'following' %}Подписки{% else %}Главная{% endif %}</h1>
 	{% if user.is_authenticated %}
-		<c-tabs label="Лента" class="tabs-under-head">
+		<c-tabs label="Лента" class="tabs-under-head feed-tabs">
 			<c-tabs.item href="{% url 'index' %}" current="{% if feed == 'for-you' %}1{% endif %}">Для вас</c-tabs.item>
 			<c-tabs.item href="{% url 'following' %}" current="{% if feed == 'following' %}1{% endif %}">Подписки</c-tabs.item>
 			{% if feed == 'for-you' %}
 				<c-slot name="tail">
+					<a class="btn btn-ghost" href="{{ rss_url }}" aria-label="RSS новых постов">RSS</a>
 					<div class="menu-wrap">
 						<button class="chip{% if sort == 'new' %} chip-on{% endif %}" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="feed-sort-menu" data-menu-toggle>
 							<span class="sr">Сортировка: </span>{% if sort == 'new' %}Новое{% else %}Популярное{% endif %}

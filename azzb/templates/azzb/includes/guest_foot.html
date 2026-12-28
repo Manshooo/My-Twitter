@@ -1,5 +1,6 @@
 <footer class="gfoot">
 	<nav class="gfoot-in" aria-label="О сайте">
+		{% if rss_url and request.resolver_match.url_name == 'index' %}<a href="{{ rss_url }}">RSS новых постов</a>{% endif %}
 		<a href="{% url 'rules' %}">Правила</a>
 		<a href="{% url 'privacy' %}">Конфиденциальность</a>
 		<a href="{% url 'pd-consent' %}">Согласие на обработку данных</a>

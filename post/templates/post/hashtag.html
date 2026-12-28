@@ -1,9 +1,13 @@
 {% extends "azzb/azzb_base.html" %}
 {% block title %}#{{ name }}{% endblock title %}
+{% block rss_url %}{% url 'hashtag-rss' name %}{% endblock rss_url %}
 {% block head_title %}#{{ name }}{% endblock head_title %}
 {% block meta_description %}Посты с тегом #{{ name }} в AzzB{% endblock meta_description %}
 {% block content %}
-	<h1 class="display" style="font-size: 22px; padding: 4px 6px; overflow-wrap: anywhere">#{{ name }}</h1>
+	<div style="display: flex; align-items: center; justify-content: space-between">
+		<h1 class="display" style="font-size: 22px; padding: 4px 6px; overflow-wrap: anywhere">#{{ name }}</h1>
+		<a class="btn btn-ghost" href="{{ rss_url }}" aria-label="RSS тега #{{ name }}">RSS</a>
+	</div>
 	<div class="feed" style="display: flex; flex-direction: column; gap: 14px">
 		{% if posts %}
 			{% include "azzb/includes/post_page.html" %}
