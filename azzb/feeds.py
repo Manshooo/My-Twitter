@@ -3,7 +3,7 @@
 import re
 
 from django.conf import settings
-from django.db.models import F
+from django.db.models import F, OuterRef, Subquery
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.defaultfilters import linebreaksbr
@@ -22,10 +22,24 @@ RSS_LIMIT = 50
 INVALID_XML = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
 
 
+def _reply_context(request, post):
+	if not post.reply_author_login:
+		return '<p>Ответ на недоступное сообщение</p>'
+	message_url = request.build_absolute_uri(reverse('post', args=[post.reply_to_id]))
+	profile_url = request.build_absolute_uri(reverse('profile', args=[post.reply_author_login]))
+	return format_html(
+		'<p>В ответ на <a href="{}">сообщение</a> <a href="{}">@{}</a></p>',
+		message_url,
+		profile_url,
+		post.reply_author_login,
+	)
+
+
 def _description(request, post):
 	# RSS-ридеры отображают description как HTML. Внутренние ссылки на теги и профили
 	# из linkify относительные, поэтому здесь оставляем только внешние ссылки.
-	parts = [linebreaksbr(linkify(post.text, entities=False))]
+	parts = [_reply_context(request, post)] if post.is_reply else []
+	parts.append(linebreaksbr(linkify(post.text, entities=False)))
 	for media in post.images.all():
 		if not media.file:
 			continue
@@ -67,8 +81,13 @@ def rss(request, slug=None, name=None):
 		feed_url=request.build_absolute_uri(request.path),
 		language=settings.LANGUAGE_CODE,
 	)
+	# Исходный пост может быть вне этой ленты. Упоминать его можно только при доступности в RSS.
+	parent = Post.objects.indexable().filter(pk=OuterRef('reply_to_id')).order_by()
 	posts = (
-		posts.annotate(author_login=F('author__user__username'))
+		posts.annotate(
+			author_login=F('author__user__username'),
+			reply_author_login=Subquery(parent.values('author__user__username')),
+		)
 		.select_related('poll')
 		.prefetch_related('images', 'poll__options')
 		.order_by('-created_at', '-id')[:RSS_LIMIT]
@@ -76,9 +95,12 @@ def rss(request, slug=None, name=None):
 	for post in posts:
 		url = request.build_absolute_uri(reverse('post', args=[post.pk]))
 		author = f'@{post.author_login}'
+		byline = author
+		if post.is_reply:
+			byline += f' (ответ @{post.reply_author_login})' if post.reply_author_login else ' (ответ)'
 		summary = ' '.join(INVALID_XML.sub('', post.text).split()) or 'Пост с вложением'
 		feed.add_item(
-			title=f'{author} — {Truncator(summary).chars(100)}',
+			title=f'{byline} — {Truncator(summary).chars(100)}',
 			link=url,
 			unique_id=url,
 			author_name=author,
